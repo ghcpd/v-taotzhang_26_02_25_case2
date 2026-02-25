@@ -16,6 +16,7 @@ from pydantic import Field
 from sqlglot import diff, exp
 from sqlglot.diff import Insert, Keep
 from sqlglot.helper import ensure_list
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.simplify import gen
 from sqlglot.schema import MappingSchema, nested_set
 from sqlglot.time import format_time
@@ -1270,15 +1271,23 @@ class SeedModel(_SqlBasedModel):
         bool_columns = []
         string_columns = []
 
+        # Create a mapping from model-defined column names to normalized (DataFrame) column names
+        # The model's columns_to_types_ has the original column names (e.g., "userId")
+        # but the DataFrame columns are normalized by the dialect (e.g., "userid" for postgres)
+        column_name_mapping = {}
         for name, tpe in (self.columns_to_types_ or {}).items():
+            # Normalize the model's column name to match the DataFrame's column name
+            normalized_name = normalize_identifiers(name, dialect=self.dialect).name
+            column_name_mapping[normalized_name] = name
+            
             if tpe.this in (exp.DataType.Type.DATE, exp.DataType.Type.DATE32):
-                date_columns.append(name)
+                date_columns.append(normalized_name)
             elif tpe.this in exp.DataType.TEMPORAL_TYPES:
-                datetime_columns.append(name)
+                datetime_columns.append(normalized_name)
             elif tpe.is_type("boolean"):
-                bool_columns.append(name)
+                bool_columns.append(normalized_name)
             elif tpe.this in exp.DataType.TEXT_TYPES:
-                string_columns.append(name)
+                string_columns.append(normalized_name)
 
         for df in self._reader.read(batch_size=self.kind.batch_size):
             # convert all date/time types to native pandas timestamp
@@ -1292,10 +1301,17 @@ class SeedModel(_SqlBasedModel):
             for column in bool_columns:
                 df[column] = df[column].apply(lambda i: str_to_bool(str(i)))
 
-            df.loc[:, string_columns] = df[string_columns].mask(
-                cond=lambda x: x.notna(),  # type: ignore
-                other=df[string_columns].astype(str),  # type: ignore
-            )
+            if string_columns:
+                df.loc[:, string_columns] = df[string_columns].mask(
+                    cond=lambda x: x.notna(),  # type: ignore
+                    other=df[string_columns].astype(str),  # type: ignore
+                )
+            
+            # Rename the DataFrame columns back to the model-defined names
+            # This ensures the output columns match what the model definition specified
+            # column_name_mapping maps from normalized name to original name (e.g., 'userid' -> 'userId')
+            df = df.rename(columns=column_name_mapping)
+            
             yield df.replace({np.nan: None})
 
     @property

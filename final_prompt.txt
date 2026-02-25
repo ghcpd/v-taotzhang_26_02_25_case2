@@ -1,0 +1,9 @@
+When using seed models with a dialect like postgres (which lowercases unquoted identifiers), if the CSV file has camelCase column headers and the model definition uses quoted camelCase columns, rendering the seed crashes with a KeyError. For example, something like:
+The CSV has camelCaseId,camelCaseName as headers, but when the seed gets rendered the DataFrame columns don't match the model's column names, so it blows up with KeyError: 'camelCaseId'. Basically the column names get normalized somewhere but the rest of the code still expects the original names.
+
+The goal is to make seed rendering work correctly when there's a mismatch between the normalized CSV column names and the model-defined column names. Lowercase-only columns should keep working as before.
+
+There's a test script that shows the problem. Run it with:
+python test_seed_column_case.py
+
+Fix the code so all tests pass. Also include a README.md explaining what you changed and why. Make sure you run the tests and confirm everything passes before submitting.
