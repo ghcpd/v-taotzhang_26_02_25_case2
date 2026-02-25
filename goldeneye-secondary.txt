@@ -1,0 +1,117 @@
+User: When using seed models with a dialect like postgres (which lowercases unquoted identifiers), if the CSV file has camelCase column headers and the model definition uses quoted camelCase columns, rendering the seed crashes with a KeyError. For example, something like:
+The CSV has camelCaseId,camelCaseName as headers, but when the seed gets rendered the DataFrame columns don't match the model's column names, so it blows up with KeyError: 'camelCaseId'. Basically the column names get normalized somewhere but the rest of the code still expects the original names.
+
+The goal is to make seed rendering work correctly when there's a mismatch between the normalized CSV column names and the model-defined column names. Lowercase-only columns should keep working as before.
+
+There's a test script that shows the problem. Run it with:
+python test_seed_column_case.py
+
+Fix the code so all tests pass. Also include a README.md explaining what you changed and why. Make sure you run the tests and confirm everything passes before submitting.
+
+GitHub Copilot: Optimizing tool selection...Noted. I'll start by running the test script to reproduce the failure.
+
+Ran terminal command: python test_seed_column_case.py
+Completed with input: python test_seed_column_case.py
+
+I reproduced the KeyError in `render_seed`; next I’ll inspect the seed rendering code in `definition.py`.
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/model/definition.py#1200-1200), lines 1200 to 1340
+
+Searched for regex `class .*Seed|_reader|read_seed|SeedReader|columns_to_types` (`**/basecode/sqlmesh/**/*.py`), 50 results
+
+Searched for regex `class .*Seed|_reader =|SeedReader|read\(` (`**/basecode/sqlmesh/core/model/**/*.py`), 11 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/model/seed.py)
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/model/definition.py#1340-1340), lines 1340 to 1445
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/model/definition.py#1-1), lines 1 to 80
+
+Replacing 49 lines with 97 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Ran terminal command: python test_seed_column_case.py
+
+Created [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-secondary/README.md)
+
+✅ Fix implemented and verified. Here’s a clear summary of what changed and why.
+
+---
+
+## ✅ What was happening
+- `CsvSeedReader` normalizes CSV headers using the model dialect.  
+  - In **postgres**, unquoted identifiers are lowercased.
+- Your CSV had camelCase headers (`createdDate`, `orderDate`, etc.).
+- The model declared quoted camelCase columns (`"createdDate"`, `"orderDate"`).
+- So the reader produced DataFrame columns like `createddate`, while `SeedModel.render_seed()` tried to access `createdDate`, causing:
+
+```
+KeyError: 'createdDate'
+```
+
+---
+
+## ✅ Code changes
+
+### 1. `SeedModel` now re-aligns DataFrame columns  
+**File modified:** definition.py
+
+### Key updates:
+- Added import:
+  ```py
+  from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
+  ```
+- Added helper:
+  ```py
+  SeedModel._align_seed_df_columns()
+  ```
+  This:
+  - Normalizes model-declared columns using the dialect.
+  - Matches them against normalized CSV columns.
+  - Renames the DataFrame columns back to the model’s declared casing.
+  - Raises a clear error if multiple declared columns normalize to the same name.
+
+- Updated:
+  - `render_seed()` now calls `_align_seed_df_columns()` before casting types.
+  - `column_hashes` aligns cached columns before hashing for consistency.
+
+---
+
+## ✅ README added
+**New file:** README.md
+
+Contains:
+- Explanation of the bug
+- What changed and why
+- How to run/verify tests
+
+---
+
+## ✅ Tests
+Ran:
+
+```sh
+python test_seed_column_case.py
+```
+
+Result:
+
+```
+3 passed, 0 failed
+```
+
+So:
+- camelCase + postgres now works
+- lowercase regression still passes
+- mixed case/type seed passes too
+
+---
+
+If you want this added into the main tests suite as a formal unit test, say so.
+
+Made changes.
