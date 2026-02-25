@@ -28,6 +28,7 @@ from sqlmesh.core.model.common import expression_validator
 from sqlmesh.core.model.kind import ModelKindName, SeedKind, ModelKind, FullKind, create_model_kind
 from sqlmesh.core.model.meta import ModelMeta, AuditReference
 from sqlmesh.core.model.seed import CsvSeedReader, Seed, create_seed
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlmesh.core.renderer import ExpressionRenderer, QueryRenderer
 from sqlmesh.utils import columns_to_types_all_known, str_to_bool, UniqueKeyDict
 from sqlmesh.utils.date import TimeLike, make_inclusive, to_datetime, to_time_column
@@ -1280,7 +1281,30 @@ class SeedModel(_SqlBasedModel):
             elif tpe.this in exp.DataType.TEXT_TYPES:
                 string_columns.append(name)
 
+        # Build a mapping from normalized column names (as read from CSV) back to
+        # the column names declared on the model.  When a dialect like postgres
+        # lowercases unquoted identifiers, the CSV reader normalizes the headers and
+        # we end up with all-lowercase column names in ``df`` even if the model
+        # defined the columns using quoted camelCase names.  Without this mapping we
+        # would try to access ``df[column]`` using the original name and blow up with
+        # a KeyError.
+        norm_to_original: t.Dict[str, str] = {}
+        for name in (self.columns_to_types or {}).keys():
+            norm = normalize_identifiers(name, dialect=self.dialect).name
+            # Only add entries where normalization changes the name.  This avoids
+            # renaming columns that already match.
+            if norm != name:
+                norm_to_original[norm] = name
+
         for df in self._reader.read(batch_size=self.kind.batch_size):
+            # If any columns were normalized during CSV ingestion, rename them back
+            # to the names the model declares so subsequent logic can operate on
+            # the expected identifiers.
+            if norm_to_original:
+                df = df.rename(
+                    columns={k: v for k, v in norm_to_original.items() if k in df.columns}
+                )
+
             # convert all date/time types to native pandas timestamp
             for column in [*date_columns, *datetime_columns]:
                 df[column] = pd.to_datetime(df[column])

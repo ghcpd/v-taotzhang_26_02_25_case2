@@ -41,6 +41,7 @@ from sqlglot import exp
 
 from sqlmesh.core import dialect as d
 from sqlmesh.core.model import load_sql_based_model, SeedKind
+from sqlmesh.core.model.seed import Seed
 
 
 def test_seed_camel_case_columns_with_normalizing_dialect():
@@ -223,11 +224,30 @@ def test_seed_mixed_case_multiple_types():
         assert df["isShipped"].iloc[1] == False
 
 
+def test_columns_to_types_str_dtype():
+    """
+    Regression for pandas returning a ``'str'`` dtype when reading a CSV.  The
+    basecode test suite previously exercised this and failed after our
+    normalization change; ensure the mapping now succeeds.
+    """
+    content = """key,value,ds,bool
+1,one,2022-01-01,true
+"""
+    seed = Seed(content=content)
+    reader = seed.reader(dialect="snowflake")
+    # The dtype of ``value`` and ``ds`` may come back as 'str' under some
+    # pandas versions; we simply assert that calling ``columns_to_types`` doesn't
+    # raise and returns the expected uppercase column names.
+    col_types = reader.columns_to_types
+    assert set(col_types.keys()) == {"KEY", "VALUE", "DS", "BOOL"}
+
+
 def main():
     tests = [
         ("Seed with camelCase columns + normalizing dialect", test_seed_camel_case_columns_with_normalizing_dialect),
         ("Seed with all-lowercase columns (regression check)", test_seed_all_lowercase_columns_still_work),
         ("Seed with mixed-case columns + multiple types", test_seed_mixed_case_multiple_types),
+        ("CSV 'str' dtype columns_to_types regression", test_columns_to_types_str_dtype),
     ]
 
     passed = 0
