@@ -16,6 +16,7 @@ from pydantic import Field
 from sqlglot import diff, exp
 from sqlglot.diff import Insert, Keep
 from sqlglot.helper import ensure_list
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.simplify import gen
 from sqlglot.schema import MappingSchema, nested_set
 from sqlglot.time import format_time
@@ -1281,6 +1282,10 @@ class SeedModel(_SqlBasedModel):
                 string_columns.append(name)
 
         for df in self._reader.read(batch_size=self.kind.batch_size):
+            # Align reader column names (which may be normalized by the dialect) with
+            # the model-defined column names, preserving quoted / case-sensitive names.
+            df = self._rename_seed_columns(df)
+
             # convert all date/time types to native pandas timestamp
             for column in [*date_columns, *datetime_columns]:
                 df[column] = pd.to_datetime(df[column])
@@ -1298,6 +1303,61 @@ class SeedModel(_SqlBasedModel):
             )
             yield df.replace({np.nan: None})
 
+    def _rename_seed_columns(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Align the DataFrame columns (which may have been normalized by the dialect)
+        to the model-defined column names. This ensures quoted / case-sensitive
+        column names are preserved when rendering seeds.
+        """
+
+        if not self.columns_to_types_:
+            # No explicit columns declared; respect whatever the reader provides.
+            return df
+
+        # Build a mapping from the normalized version of the model's column names
+        # (how the reader would have normalized them) to the original, declared name.
+        normalized_to_declared = self._normalized_to_declared_seed_columns
+
+        # Only rename columns that
+        #   1) exist in the DataFrame (normalized), and
+        #   2) are not already using the declared name
+        rename_map = {}
+        for normalized_name, declared_name in normalized_to_declared.items():
+            if declared_name in df.columns:
+                continue
+            if normalized_name in df.columns:
+                rename_map[normalized_name] = declared_name
+
+        if rename_map:
+            df = df.rename(columns=rename_map)
+
+        # After renaming, ensure we have every declared column present. If not, surface a clear error.
+        missing_columns = [name for name in self.columns_to_types_.keys() if name not in df.columns]
+        if missing_columns:
+            raise SQLMeshError(
+                f"Seed model '{self.name}' expected columns {list(self.columns_to_types_.keys())} "
+                f"but CSV provided columns {list(df.columns)}. Check casing / quoting."
+            )
+
+        return df
+
+    @property
+    def _normalized_to_declared_seed_columns(self) -> t.Dict[str, str]:
+        """
+        Map the normalized form of a declared column name -> declared column name.
+
+        This uses the same normalization logic that CsvSeedReader applies so columns
+        can be aligned even when the dialect lowercases unquoted identifiers (e.g. postgres).
+        """
+
+        if not self.columns_to_types_:
+            return {}
+
+        return {
+            normalize_identifiers(col_name, dialect=self.dialect).name: col_name
+            for col_name in self.columns_to_types_.keys()
+        }
+
     @property
     def columns_to_types(self) -> t.Optional[t.Dict[str, exp.DataType]]:
         if self.columns_to_types_ is not None:
@@ -1313,7 +1373,20 @@ class SeedModel(_SqlBasedModel):
         if self.column_hashes_ is not None:
             return self.column_hashes_
         self._ensure_hydrated()
-        return self._reader.column_hashes
+        hashes = self._reader.column_hashes
+
+        # If the model declared explicit columns, ensure the hash keys match those
+        # declared names (not the normalized reader names).
+        if self.columns_to_types_:
+            remapped = {}
+            mapping = self._normalized_to_declared_seed_columns
+            for key, value in hashes.items():
+                # Prefer a declared name when available, otherwise keep the reader key.
+                declared_name = mapping.get(key, key)
+                remapped[declared_name] = value
+            return remapped
+
+        return hashes
 
     @property
     def is_seed(self) -> bool:

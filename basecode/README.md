@@ -39,3 +39,27 @@ We'd love to join you on your data journey. Connect with us in the following way
 ## Contribution
 Contributions in the form of issues or pull requests are greatly appreciated. [Read more](https://sqlmesh.readthedocs.io/en/stable/development/) about how to develop for SQLMesh.
 
+---
+
+## 🛠️ Fix: Seed column casing with normalizing dialects
+
+**Problem**: When using seed models with a normalizing dialect (e.g., `postgres` lowercases unquoted identifiers), CSV headers like `userId,userName` were normalized to lowercase during ingestion. If the model declared quoted camelCase columns (`"userId"`, `"userName"`), rendering the seed would raise `KeyError` because downstream code still expected the model-declared column names.
+
+**What changed**:
+- Align seed DataFrame columns to the model-declared column names when explicit `columns` are provided on the model (using the same normalization logic as the reader).
+- Remap `column_hashes` keys to the declared column names so data hashing and contracts remain consistent.
+- Added regression tests covering camelCase headers + `postgres` dialect and ensured lower-case-only seeds still work.
+
+**Files touched**:
+- `sqlmesh/core/model/definition.py`: rename seed DF columns to declared names; remap column hashes; helper for normalized→declared mapping.
+- `tests/core/test_model.py`: new tests for camelCase + normalizing dialect and a lower-case regression check.
+
+**How to validate**:
+```bash
+python test_seed_column_case.py
+pytest tests/core/test_model.py::test_seed_camel_case_columns_with_normalizing_dialect -q
+pytest tests/core/test_model.py::test_seed_model_data_hash -q  # sanity for hashing
+```
+
+This ensures seeds with quoted camelCase columns render correctly even when the dialect normalizes identifiers.
+
