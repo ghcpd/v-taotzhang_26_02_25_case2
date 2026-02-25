@@ -976,6 +976,119 @@ def test_seed_model_custom_types(tmp_path):
     assert df["empty_date"].iloc[0] is None
 
 
+def test_seed_camel_case_columns_with_normalizing_dialect(tmp_path):
+    """
+    A seed CSV with camelCase column headers combined with a dialect like postgres
+    (which lowercases unquoted identifiers) should still render DataFrames whose
+    columns match the model definition when the model uses quoted camelCase columns.
+    """
+
+    csv_path = tmp_path / "test_data.csv"
+    csv_path.write_text(
+        """
+userId,userName,isActive,createdDate,updatedTimestamp
+1,Alice,false,2023-06-15,2023-06-15 10:30:00
+2,Bob,true,2023-07-20,2023-07-20 14:00:00
+""".strip()
+    )
+
+    expressions = d.parse(
+        f"""
+        MODEL (
+            name db.test_seed,
+            dialect postgres,
+            kind SEED (
+                path '{csv_path.as_posix()}',
+            ),
+            columns (
+                "userId" int,
+                "userName" text,
+                "isActive" boolean,
+                "createdDate" date,
+                "updatedTimestamp" timestamp
+            )
+        );
+        """
+    )
+
+    model = load_sql_based_model(expressions, path=Path("./examples/sushi/models/test_model.sql"))
+
+    # columns_to_types should preserve the quoted camelCase names
+    col_types = model.columns_to_types
+    assert col_types is not None
+    expected_columns = [
+        "userId",
+        "userName",
+        "isActive",
+        "createdDate",
+        "updatedTimestamp",
+    ]
+    for col_name in expected_columns:
+        assert col_name in col_types, f"Missing {col_name} in columns_to_types; got {list(col_types.keys())}"
+
+    df = next(model.render(context=None))
+
+    for col_name in expected_columns:
+        assert col_name in df.columns, f"Column '{col_name}' not found in DataFrame columns: {list(df.columns)}"
+
+    assert df["userId"].iloc[0] == 1
+    assert df["userId"].iloc[1] == 2
+
+    assert df["userName"].iloc[0] == "Alice"
+    assert df["userName"].iloc[1] == "Bob"
+
+    assert df["isActive"].dtype == "bool"
+    assert bool(df["isActive"].iloc[0]) is False
+    assert bool(df["isActive"].iloc[1]) is True
+
+    # Timestamp column conversion
+    assert "datetime64" in str(df["updatedTimestamp"].dtype)
+    assert df["updatedTimestamp"].iloc[0] == pd.Timestamp("2023-06-15 10:30:00")
+
+    # column_hashes should be keyed by the declared column names
+    assert set(model.column_hashes.keys()) == set(expected_columns)
+
+
+def test_seed_all_lowercase_columns_still_work(tmp_path):
+    """
+    Regression check: lower-case-only column names should continue to work
+    (and were the prior default with normalized identifiers).
+    """
+
+    csv_path = tmp_path / "simple_data.csv"
+    csv_path.write_text(
+        """
+id,name,score
+1,Alice,95.5
+2,Bob,87.3
+""".strip()
+    )
+
+    expressions = d.parse(
+        f"""
+        MODEL (
+            name db.simple_seed,
+            dialect postgres,
+            kind SEED (
+                path '{csv_path.as_posix()}',
+            ),
+            columns (
+                id int,
+                name text,
+                score double
+            )
+        );
+        """
+    )
+
+    model = load_sql_based_model(expressions, path=Path("./examples/sushi/models/test_model.sql"))
+    df = next(model.render(context=None))
+
+    assert set(df.columns) == {"id", "name", "score"}
+    assert df["id"].iloc[0] == 1
+    assert df["name"].iloc[0] == "Alice"
+
+
 def test_seed_with_special_characters_in_column(tmp_path, assert_exp_eq):
     config = Config(model_defaults=ModelDefaultsConfig(dialect="duckdb"))
     context = Context(config=config)

@@ -1,0 +1,177 @@
+User: When using seed models with a dialect like postgres (which lowercases unquoted identifiers), if the CSV file has camelCase column headers and the model definition uses quoted camelCase columns, rendering the seed crashes with a KeyError. For example, something like:
+The CSV has camelCaseId,camelCaseName as headers, but when the seed gets rendered the DataFrame columns don't match the model's column names, so it blows up with KeyError: 'camelCaseId'. Basically the column names get normalized somewhere but the rest of the code still expects the original names.
+
+The goal is to make seed rendering work correctly when there's a mismatch between the normalized CSV column names and the model-defined column names. Lowercase-only columns should keep working as before.
+
+There's a test script that shows the problem. Run it with:
+python test_seed_column_case.py
+
+Fix the code so all tests pass. Also include a README.md explaining what you changed and why. Make sure you run the tests and confirm everything passes before submitting.
+
+GitHub Copilot: Optimizing tool selection...
+
+Searched for regex `SeedKind|class Seed|seed_dataframe|seed.*render` (`**/*.py`), 37 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/seed.py)
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py#1230-1230), lines 1230 to 1320
+
+Searched for text `_reader` (`**/sqlmesh/core/model/**`), 6 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py#1390-1390), lines 1390 to 1445
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py#1-1), lines 1 to 80
+
+Replacing 5 lines with 9 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Replacing 7 lines with 8 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Replacing 9 lines with 55 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Replacing 34 lines with 26 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Replacing 5 lines with 22 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Replacing 6 lines with 19 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/sqlmesh/core/model/definition.py)
+
+
+```
+
+```
+
+
+Searched for text `seed` (`**/basecode/tests/core/test_model.py`), 81 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/tests/core/test_model.py#920-920), lines 920 to 1020
+
+Replacing 6 lines with 119 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/tests/core/test_model.py)
+
+
+```
+
+```
+
+
+Searched for text `from pathlib import Path` (`**/basecode/tests/core/test_model.py`), 1 result
+
+Searched for text `import pandas as pd` (`**/basecode/tests/core/test_model.py`), 1 result
+
+Ran terminal command: python test_seed_column_case.py
+
+Ran terminal command: cd c:\Users\v-taotzhang\26_02_25_case2\Bugbash_workflow\goldeneye-prime\basecode ; pytest tests/core/test_model.py::test_seed_camel_case_columns_with_normalizing_dialect -q
+Completed with input: cd c:\Users\v-taotzhang\26_02_25_case2\Bugbash_workflow\goldeneye-prime\basecode ; pytest tests/core/test_model.py::test_seed_camel_case_columns_with_normalizing_dialect -q
+
+Read [](file:///c%3A/Users/v-taotzhang/AppData/Roaming/Code/User/workspaceStorage/75ff370f1e6a20ea452ade4c9c2a44b0/GitHub.copilot-chat/chat-session-resources/a185f69e-4151-41a2-8316-6f7a0cdb5503/call_N2hmvpLBPoGLF16Y5b164pbj__vscode-1771999648895/content.txt)
+
+Replacing 4 lines with 4 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/tests/core/test_model.py)
+
+
+```
+
+```
+
+
+Ran terminal command: pytest tests/core/test_model.py::test_seed_camel_case_columns_with_normalizing_dialect -q
+
+Ran terminal command: pytest tests/core/test_model.py::test_seed_model_data_hash -q
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/README.md)
+
+Replacing 3 lines with 27 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25_case2/Bugbash_workflow/goldeneye-prime/basecode/README.md)
+
+
+```
+
+```
+
+
+Ran terminal command: cd c:\Users\v-taotzhang\26_02_25_case2\Bugbash_workflow\goldeneye-prime ; python test_seed_column_case.py
+
+## ✅ Summary of the fix
+
+- 🔧 **Problem**: `CsvSeedReader` normalizes CSV headers using the dialect (e.g., `postgres` lowercases unquoted identifiers). If the model declares **quoted camelCase columns**, downstream logic indexed by the declared names blew up with `KeyError`.
+- 🛠️ **Fix**:
+  - In `SeedModel.render_seed()`, rename the reader DataFrame columns back to the **model-declared** column names when explicit `columns` are provided.
+  - Remap `column_hashes` keys to the declared names so hashing/data contracts stay consistent.
+  - Added a helper to build a **normalized → declared** mapping using the same `normalize_identifiers` logic as the reader.
+
+## 🔍 Files changed
+
+- definition.py
+  - Import `normalize_identifiers`.
+  - Added `_rename_seed_columns` and `_normalized_to_declared_seed_columns`.
+  - Applied column renaming before type conversions in `render_seed`.
+  - Remapped `column_hashes` when explicit columns are declared.
+- test_model.py
+  - Added `test_seed_camel_case_columns_with_normalizing_dialect`.
+  - Added `test_seed_all_lowercase_columns_still_work` regression check.
+- README.md (repo root / README.md)
+  - Documented the bug, fix, and validation steps.
+
+> ℹ️ Behavior for seeds **without** explicit columns (or all-lowercase headers) remains unchanged.
+
+## ✅ Tests run
+
+```bash
+python test_seed_column_case.py
+pytest tests/core/test_model.py::test_seed_camel_case_columns_with_normalizing_dialect -q
+pytest tests/core/test_model.py::test_seed_model_data_hash -q
+```
+
+All passed ✅
+
+## ✨ Key code snippet (conceptual)
+
+```python
+# In SeedModel.render_seed
+df = self._reader.read(...)
+df = self._rename_seed_columns(df)  # aligns normalized names → declared names
+```
+
+```python
+@property
+def _normalized_to_declared_seed_columns(self):
+    return {
+        normalize_identifiers(col, dialect=self.dialect).name: col
+        for col in self.columns_to_types_.keys()
+    }
+```
+
+## 🔐 Why this works
+
+- `CsvSeedReader` still normalizes headers for consistency, but we now **relabel to the model schema** when the model declares columns. This preserves quoted/case-sensitive names and prevents `KeyError`.
+- Hashing keys now match the declared schema, avoiding subtle cache or contract issues.
+
+👍 Everything is green.
+
+Made changes.
