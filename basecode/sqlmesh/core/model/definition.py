@@ -17,6 +17,7 @@ from sqlglot import diff, exp
 from sqlglot.diff import Insert, Keep
 from sqlglot.helper import ensure_list
 from sqlglot.optimizer.simplify import gen
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.schema import MappingSchema, nested_set
 from sqlglot.time import format_time
 
@@ -1262,6 +1263,45 @@ class SeedModel(_SqlBasedModel):
             return
         yield from self.render_seed()
 
+    def _align_seed_df_columns(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Align seed DataFrame column names with the model's declared column names.
+
+        The seed reader normalizes CSV headers according to the model dialect
+        (for example, postgres lowercases unquoted identifiers). If the model
+        explicitly declares quoted / case-sensitive columns, downstream logic
+        (type casting, `model.render`, etc.) should use the declared names.
+
+        This helper maps the normalized CSV columns back to the declared names.
+        """
+        if not self.columns_to_types_:
+            return df
+
+        df_norm_to_actual: t.Dict[str, str] = {
+            normalize_identifiers(col, dialect=self.dialect).name: col for col in df.columns
+        }
+
+        model_norm_to_declared: t.Dict[str, str] = {}
+        for model_col in self.columns_to_types_.keys():
+            norm = normalize_identifiers(model_col, dialect=self.dialect).name
+            if norm in model_norm_to_declared and model_norm_to_declared[norm] != model_col:
+                raise SQLMeshError(
+                    f"Seed model '{self.name}' has multiple declared columns that normalize to '{norm}' "
+                    f"for dialect '{self.dialect}'. This is not supported because the underlying seed "
+                    "CSV columns would collide."
+                )
+            model_norm_to_declared[norm] = model_col
+
+        rename_map: t.Dict[str, str] = {}
+        for norm, declared in model_norm_to_declared.items():
+            actual = df_norm_to_actual.get(norm)
+            if actual and actual != declared:
+                rename_map[actual] = declared
+
+        if rename_map:
+            df = df.rename(columns=rename_map)
+
+        return df
+
     def render_seed(self) -> t.Iterator[QueryOrDF]:
         self._ensure_hydrated()
 
@@ -1281,6 +1321,8 @@ class SeedModel(_SqlBasedModel):
                 string_columns.append(name)
 
         for df in self._reader.read(batch_size=self.kind.batch_size):
+            df = self._align_seed_df_columns(df)
+
             # convert all date/time types to native pandas timestamp
             for column in [*date_columns, *datetime_columns]:
                 df[column] = pd.to_datetime(df[column])
@@ -1313,6 +1355,12 @@ class SeedModel(_SqlBasedModel):
         if self.column_hashes_ is not None:
             return self.column_hashes_
         self._ensure_hydrated()
+
+        if self.columns_to_types_:
+            # Ensure that the cached seed DataFrame uses the declared column names
+            # before computing hashes. This keeps casing consistent with the model.
+            self._align_seed_df_columns(self._reader._get_df())
+
         return self._reader.column_hashes
 
     @property
